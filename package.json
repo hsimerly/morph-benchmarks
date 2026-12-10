@@ -1,0 +1,13 @@
+{
+  "name": "morph-benchmarks",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reproducible zero-upload browser benchmarks and OpenAPI 3.1 spec for Morph.cool",
+  "scripts": {
+    "verify:zero-upload": "node verify-zero-upload.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.50.0"
+  }
+}

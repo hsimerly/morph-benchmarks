@@ -1,0 +1,1509 @@
+{
+    "openapi": "3.1.0",
+    "jsonSchemaDialect": "https://spec.openapis.org/oas/3.1/dialect/base",
+    "info": {
+        "title": "Morph Compute API",
+        "version": "1.2.0",
+        "summary": "Composable AI and media compute API with prepaid non-expiring credits.",
+        "description": "Public OpenAPI 3.1.0 specification for the Morph Compute API. Exposes 5 public server actions (manifest v1.2.0), multi-step workflow execution via POST /api/v1/execute, and live credit/plan pricing via GET /api/v1/packs. 1 credit = $0.01 USD (10,000 micro-USD); purchased credits never expire.",
+        "contact": {
+            "name": "Morph Support",
+            "email": "support@morph.cool",
+            "url": "https://morph.cool/docs/api"
+        }
+    },
+    "servers": [
+        {
+            "url": "https://api.morph.cool",
+            "description": "Production API Worker"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Discovery",
+            "description": "Machine-readable API discovery endpoints."
+        },
+        {
+            "name": "Actions",
+            "description": "Public action manifest and per-action schemas."
+        },
+        {
+            "name": "Execution",
+            "description": "Authenticated multi-step workflow execution."
+        },
+        {
+            "name": "Pricing",
+            "description": "Public credit pack and subscription pricing ladder."
+        }
+    ],
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "mph_<key>",
+                "description": "Morph API key in the format mph_<key> passed via Authorization: Bearer mph_<key>."
+            }
+        },
+        "schemas": {
+            "ActionName": {
+                "type": "string",
+                "enum": [
+                    "artboard.magic_erase",
+                    "artboard.gen_image",
+                    "artboard.gen_fill",
+                    "artboard.gen_fill_draft",
+                    "artboard.remove_object"
+                ],
+                "description": "Public action name from ACTION_CATALOG."
+            },
+            "ActionEngine": {
+                "type": "string",
+                "enum": [
+                    "artboard",
+                    "flashcut",
+                    "soundbend",
+                    "framecast",
+                    "pdf",
+                    "codec"
+                ]
+            },
+            "ActionInputType": {
+                "type": "string",
+                "enum": [
+                    "image",
+                    "audio",
+                    "video",
+                    "text",
+                    "json",
+                    "image_array",
+                    "int",
+                    "float",
+                    "bool",
+                    "enum",
+                    "int_array",
+                    "string_array"
+                ]
+            },
+            "ActionInputSpec": {
+                "type": "object",
+                "required": [
+                    "type"
+                ],
+                "properties": {
+                    "type": {
+                        "$ref": "#/components/schemas/ActionInputType"
+                    },
+                    "optional": {
+                        "type": "boolean"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "formats": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "max_mb": {
+                        "type": "number"
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "default": {},
+                    "min": {
+                        "type": "number"
+                    },
+                    "max": {
+                        "type": "number"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ActionOutputSpec": {
+                "type": "object",
+                "required": [
+                    "type"
+                ],
+                "properties": {
+                    "type": {
+                        "$ref": "#/components/schemas/ActionInputType"
+                    },
+                    "format": {
+                        "type": "string"
+                    },
+                    "alpha": {
+                        "type": "boolean"
+                    },
+                    "description": {
+                        "type": "string"
+                    }
+                },
+                "additionalProperties": true
+            },
+            "ActionRateCost": {
+                "type": "object",
+                "required": [
+                    "starter",
+                    "scale",
+                    "agent"
+                ],
+                "properties": {
+                    "starter": {
+                        "type": "number"
+                    },
+                    "scale": {
+                        "type": "number"
+                    },
+                    "agent": {
+                        "type": "number"
+                    }
+                }
+            },
+            "ActionSpec": {
+                "type": "object",
+                "required": [
+                    "name",
+                    "engine",
+                    "description",
+                    "input",
+                    "output",
+                    "composable",
+                    "morphvision",
+                    "rate_cost",
+                    "credit_cost"
+                ],
+                "properties": {
+                    "name": {
+                        "$ref": "#/components/schemas/ActionName"
+                    },
+                    "engine": {
+                        "$ref": "#/components/schemas/ActionEngine"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "input": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ActionInputSpec"
+                        }
+                    },
+                    "output": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/ActionOutputSpec"
+                        }
+                    },
+                    "composable": {
+                        "type": "boolean"
+                    },
+                    "morphvision": {
+                        "type": "boolean",
+                        "const": false
+                    },
+                    "rate_cost": {
+                        "$ref": "#/components/schemas/ActionRateCost"
+                    },
+                    "credit_cost": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Integer micro-USD cost per call (1 credit = 10,000 micro-USD)."
+                    },
+                    "handler": {
+                        "type": "string"
+                    },
+                    "tags": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "ManifestEnvelope": {
+                "type": "object",
+                "required": [
+                    "version",
+                    "generated_at",
+                    "engines",
+                    "actions"
+                ],
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "const": "1.2.0"
+                    },
+                    "generated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "engines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActionEngine"
+                        }
+                    },
+                    "actions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ActionSpec"
+                        }
+                    }
+                }
+            },
+            "ManifestResponse": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "data"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ManifestEnvelope"
+                    }
+                }
+            },
+            "ActionDetailResponse": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "data"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "data": {
+                        "$ref": "#/components/schemas/ActionSpec"
+                    }
+                }
+            },
+            "WorkflowStep": {
+                "type": "object",
+                "required": [
+                    "action",
+                    "input"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "pattern": "^\\$[1-9][0-9]*$",
+                        "description": "Optional 1-indexed step identifier ($1, $2, ...); auto-assigned if omitted."
+                    },
+                    "action": {
+                        "$ref": "#/components/schemas/ActionName"
+                    },
+                    "input": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Action input parameters. String values may reference prior step outputs via \"$N.output\" or \"$N.output.field\"."
+                    }
+                }
+            },
+            "Workflow": {
+                "type": "object",
+                "required": [
+                    "steps"
+                ],
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "default": "1.0",
+                        "description": "Manifest contract version this workflow targets."
+                    },
+                    "steps": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "$ref": "#/components/schemas/WorkflowStep"
+                        }
+                    },
+                    "context": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "Optional caller-supplied metadata echoed verbatim in ExecutionResult."
+                    }
+                }
+            },
+            "ExecuteRequest": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": [
+                            "workflow"
+                        ],
+                        "properties": {
+                            "workflow": {
+                                "$ref": "#/components/schemas/Workflow"
+                            }
+                        }
+                    },
+                    {
+                        "$ref": "#/components/schemas/Workflow"
+                    }
+                ],
+                "description": "Submit { workflow: { steps, version?, context? } } or a top-level Workflow object."
+            },
+            "StepResult": {
+                "type": "object",
+                "required": [
+                    "step_id",
+                    "action",
+                    "status",
+                    "ms"
+                ],
+                "properties": {
+                    "step_id": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "success",
+                            "failed",
+                            "skipped"
+                        ]
+                    },
+                    "ms": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "output": {},
+                    "error": {
+                        "type": "string"
+                    },
+                    "partial": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "ExecutionResult": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "workflow_id",
+                    "steps",
+                    "total_ms",
+                    "bytes_in",
+                    "bytes_out"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "workflow_id": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StepResult"
+                        }
+                    },
+                    "final_output": {},
+                    "total_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "bytes_in": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "bytes_out": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "context": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "TierLimits": {
+                "type": "object",
+                "required": [
+                    "max_steps",
+                    "max_wall_ms",
+                    "max_payload_mb"
+                ],
+                "properties": {
+                    "max_steps": {
+                        "type": "integer"
+                    },
+                    "max_wall_ms": {
+                        "type": "integer"
+                    },
+                    "max_payload_mb": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "ValidationErrorResponse": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "error"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean",
+                        "const": false
+                    },
+                    "workflow_id": {
+                        "type": "string"
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "tier": {
+                        "type": "string",
+                        "enum": [
+                            "starter",
+                            "scale",
+                            "agent"
+                        ]
+                    },
+                    "tier_limits": {
+                        "$ref": "#/components/schemas/TierLimits"
+                    }
+                }
+            },
+            "PaymentRequiredDetails": {
+                "type": "object",
+                "required": [
+                    "action",
+                    "required_micros",
+                    "balance_micros",
+                    "short_micros"
+                ],
+                "properties": {
+                    "action": {
+                        "type": "string"
+                    },
+                    "required_micros": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "balance_micros": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "short_micros": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "PaymentRequiredResponse": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/ExecutionResult"
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "code",
+                            "payment_required"
+                        ],
+                        "properties": {
+                            "code": {
+                                "type": "string",
+                                "const": "INSUFFICIENT_CREDITS"
+                            },
+                            "payment_required": {
+                                "$ref": "#/components/schemas/PaymentRequiredDetails"
+                            }
+                        }
+                    }
+                ]
+            },
+            "AlreadyChargedResponse": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "error",
+                    "code"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean",
+                        "const": false
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string",
+                        "const": "ALREADY_CHARGED"
+                    }
+                }
+            },
+            "AiUnavailableResponse": {
+                "type": "object",
+                "required": [
+                    "code"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean"
+                    },
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "AI_OFF",
+                            "AI_PAUSED",
+                            "AI_BUSY"
+                        ]
+                    },
+                    "error": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "workflow_id": {
+                        "type": "string"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StepResult"
+                        }
+                    }
+                }
+            },
+            "ErrorResponse": {
+                "type": "object",
+                "required": [
+                    "ok",
+                    "error"
+                ],
+                "properties": {
+                    "ok": {
+                        "type": "boolean",
+                        "const": false
+                    },
+                    "error": {
+                        "type": "string"
+                    }
+                }
+            },
+            "ConsentSpec": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "version",
+                    "text"
+                ],
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "string"
+                    },
+                    "text": {
+                        "type": "string"
+                    }
+                }
+            },
+            "CreditPack": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "label",
+                    "price_cents",
+                    "credits"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "enum": [
+                            "cr_5",
+                            "cr_20",
+                            "cr_50",
+                            "cr_200"
+                        ]
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "price_cents": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "credits": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
+            "AnnualPlanSummary": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "label",
+                    "price_cents",
+                    "credits",
+                    "interval",
+                    "foundry_vault_perpetual_license"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "const": "pro_annual"
+                    },
+                    "label": {
+                        "type": "string",
+                        "const": "Morph Pro Annual"
+                    },
+                    "price_cents": {
+                        "type": "integer",
+                        "const": 9900
+                    },
+                    "credits": {
+                        "type": "integer",
+                        "const": 1400
+                    },
+                    "interval": {
+                        "type": "string",
+                        "const": "year"
+                    },
+                    "foundry_vault_perpetual_license": {
+                        "type": "boolean",
+                        "const": true
+                    }
+                }
+            },
+            "PlanSummary": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "label",
+                    "price_cents",
+                    "credits",
+                    "includes",
+                    "foundry_vault_perpetual_license",
+                    "annual"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "const": "pro_monthly"
+                    },
+                    "label": {
+                        "type": "string",
+                        "const": "Morph Pro"
+                    },
+                    "price_cents": {
+                        "type": "integer",
+                        "const": 999
+                    },
+                    "credits": {
+                        "type": "integer",
+                        "const": 1400
+                    },
+                    "includes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "foundry_vault_perpetual_license": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "annual": {
+                        "$ref": "#/components/schemas/AnnualPlanSummary"
+                    }
+                }
+            },
+            "SoloEnginePlanSummary": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "label",
+                    "price_cents",
+                    "credits",
+                    "includes_ai",
+                    "unlocks_font_studio",
+                    "unlimited_devices",
+                    "engines"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "const": "solo_engine_monthly"
+                    },
+                    "label": {
+                        "type": "string",
+                        "const": "Solo Engine (No AI)"
+                    },
+                    "price_cents": {
+                        "type": "integer",
+                        "const": 199
+                    },
+                    "credits": {
+                        "type": "integer",
+                        "const": 0
+                    },
+                    "includes_ai": {
+                        "type": "boolean",
+                        "const": false
+                    },
+                    "unlocks_font_studio": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "unlimited_devices": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "engines": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "id",
+                                "label"
+                            ],
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "enum": [
+                                        "artboard",
+                                        "lightcraft",
+                                        "vector",
+                                        "whiteboard",
+                                        "pdf",
+                                        "flowcut",
+                                        "framecast",
+                                        "motion",
+                                        "soundbend",
+                                        "conversion"
+                                    ]
+                                },
+                                "label": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "PacksResponse": {
+                "type": "object",
+                "required": [
+                    "credit_micros",
+                    "never_expires",
+                    "consent",
+                    "desktop_consent",
+                    "plan",
+                    "solo_engine",
+                    "packs",
+                    "offers",
+                    "on_device_credits",
+                    "stripe"
+                ],
+                "properties": {
+                    "credit_micros": {
+                        "type": "integer",
+                        "const": 10000
+                    },
+                    "never_expires": {
+                        "type": "boolean",
+                        "const": true
+                    },
+                    "consent": {
+                        "$ref": "#/components/schemas/ConsentSpec"
+                    },
+                    "desktop_consent": {
+                        "$ref": "#/components/schemas/ConsentSpec"
+                    },
+                    "plan": {
+                        "$ref": "#/components/schemas/PlanSummary"
+                    },
+                    "solo_engine": {
+                        "$ref": "#/components/schemas/SoloEnginePlanSummary"
+                    },
+                    "packs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CreditPack"
+                        }
+                    },
+                    "offers": {
+                        "type": "object",
+                        "required": [
+                            "first_purchase_bonus_credits",
+                            "referral_reward_credits",
+                            "referral_rewards_per_30_days",
+                            "referral_code_days",
+                            "signup_gift_credits",
+                            "first_file_gift_credits",
+                            "starter_credits_per_day"
+                        ],
+                        "properties": {
+                            "first_purchase_bonus_credits": {
+                                "type": "integer"
+                            },
+                            "referral_reward_credits": {
+                                "type": "integer"
+                            },
+                            "referral_rewards_per_30_days": {
+                                "type": "integer"
+                            },
+                            "referral_code_days": {
+                                "type": "integer"
+                            },
+                            "signup_gift_credits": {
+                                "type": "integer"
+                            },
+                            "first_file_gift_credits": {
+                                "type": "integer"
+                            },
+                            "starter_credits_per_day": {
+                                "type": "integer"
+                            }
+                        }
+                    },
+                    "on_device_credits": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "integer"
+                        }
+                    },
+                    "stripe": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "properties": {
+                            "publishable_key": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "paths": {
+        "/openapi.json": {
+            "get": {
+                "operationId": "getOpenApiSpec",
+                "summary": "Fetch OpenAPI 3.1.0 specification",
+                "description": "Public OpenAPI 3.1.0 machine-readable specification for the Morph Compute API.",
+                "tags": [
+                    "Discovery"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "OpenAPI 3.1.0 JSON document.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions": {
+            "get": {
+                "operationId": "listActions",
+                "summary": "List public compute actions",
+                "description": "Returns the live action manifest (v1.2.0, 5 public actions; internal morphvision actions excluded).",
+                "tags": [
+                    "Actions"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Public action manifest envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ManifestResponse"
+                                },
+                                "example": {
+                                    "ok": true,
+                                    "data": {
+                                        "version": "1.2.0",
+                                        "generated_at": "1970-01-01T00:00:00.000Z",
+                                        "engines": [
+                                            "artboard",
+                                            "flashcut",
+                                            "soundbend",
+                                            "framecast",
+                                            "pdf",
+                                            "codec"
+                                        ],
+                                        "actions": [
+                                            {
+                                                "name": "artboard.magic_erase",
+                                                "engine": "artboard",
+                                                "description": "Remove an unwanted region (object, person, watermark) from an image and inpaint a clean background. Provide a binary mask marking the area to erase.",
+                                                "input": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "formats": [
+                                                            "png",
+                                                            "jpg",
+                                                            "webp"
+                                                        ],
+                                                        "max_mb": 10
+                                                    },
+                                                    "mask": {
+                                                        "type": "image",
+                                                        "description": "Binary mask: white = erase, black = keep.",
+                                                        "formats": [
+                                                            "png"
+                                                        ],
+                                                        "max_mb": 5
+                                                    }
+                                                },
+                                                "output": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "format": "png",
+                                                        "alpha": true,
+                                                        "description": "Edited image, PNG."
+                                                    }
+                                                },
+                                                "composable": true,
+                                                "morphvision": false,
+                                                "rate_cost": {
+                                                    "starter": 1,
+                                                    "scale": 0.5,
+                                                    "agent": 0.1
+                                                },
+                                                "credit_cost": 100000,
+                                                "handler": "POST /api/v1/forge/magic-erase",
+                                                "tags": [
+                                                    "edit",
+                                                    "inpaint"
+                                                ]
+                                            },
+                                            {
+                                                "name": "artboard.gen_image",
+                                                "engine": "artboard",
+                                                "description": "Text-to-image generation via Stable Diffusion XL. Returns a single PNG matching the prompt.",
+                                                "input": {
+                                                    "prompt": {
+                                                        "type": "text",
+                                                        "description": "Subject + style description, max 500 chars."
+                                                    },
+                                                    "negative_prompt": {
+                                                        "type": "text",
+                                                        "optional": true
+                                                    },
+                                                    "num_steps": {
+                                                        "type": "int",
+                                                        "optional": true,
+                                                        "default": 20,
+                                                        "min": 10,
+                                                        "max": 50
+                                                    },
+                                                    "guidance": {
+                                                        "type": "float",
+                                                        "optional": true,
+                                                        "default": 7.5,
+                                                        "min": 1,
+                                                        "max": 20
+                                                    }
+                                                },
+                                                "output": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "format": "png",
+                                                        "description": "Generated image at 1024x1024."
+                                                    }
+                                                },
+                                                "composable": true,
+                                                "morphvision": false,
+                                                "rate_cost": {
+                                                    "starter": 1,
+                                                    "scale": 0.5,
+                                                    "agent": 0.1
+                                                },
+                                                "credit_cost": 100000,
+                                                "handler": "POST /api/v1/execute (a workflow step)",
+                                                "tags": [
+                                                    "generate"
+                                                ]
+                                            },
+                                            {
+                                                "name": "artboard.gen_fill",
+                                                "engine": "artboard",
+                                                "description": "Edit an image with a prompt: the model redraws the picture to match the prompt and keeps the rest as it is. Send the region you want changed, then place the result back where it came from.",
+                                                "input": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "description": "The picture, or the crop of it, to change.",
+                                                        "formats": [
+                                                            "png",
+                                                            "jpg"
+                                                        ],
+                                                        "max_mb": 10
+                                                    },
+                                                    "prompt": {
+                                                        "type": "text",
+                                                        "description": "What the picture should show."
+                                                    }
+                                                },
+                                                "output": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "format": "png"
+                                                    }
+                                                },
+                                                "composable": true,
+                                                "morphvision": false,
+                                                "rate_cost": {
+                                                    "starter": 1,
+                                                    "scale": 0.5,
+                                                    "agent": 0.1
+                                                },
+                                                "credit_cost": 100000,
+                                                "handler": "POST /api/v1/artboard/generate",
+                                                "tags": [
+                                                    "edit",
+                                                    "inpaint",
+                                                    "generate"
+                                                ]
+                                            },
+                                            {
+                                                "name": "artboard.gen_fill_draft",
+                                                "engine": "artboard",
+                                                "description": "Draft inpainting \u2014 a fast, low-cost fill for trying ideas before the final one. Same crop-and-composite contract as artboard.gen_fill.",
+                                                "input": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "formats": [
+                                                            "png",
+                                                            "jpg"
+                                                        ],
+                                                        "max_mb": 10
+                                                    },
+                                                    "prompt": {
+                                                        "type": "text"
+                                                    }
+                                                },
+                                                "output": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "format": "jpg"
+                                                    }
+                                                },
+                                                "composable": true,
+                                                "morphvision": false,
+                                                "rate_cost": {
+                                                    "starter": 1,
+                                                    "scale": 0.5,
+                                                    "agent": 0.1
+                                                },
+                                                "credit_cost": 20000,
+                                                "handler": "POST /api/v1/artboard/generate (quality: draft)",
+                                                "tags": [
+                                                    "edit",
+                                                    "inpaint",
+                                                    "generate",
+                                                    "draft"
+                                                ]
+                                            },
+                                            {
+                                                "name": "artboard.remove_object",
+                                                "engine": "artboard",
+                                                "description": "Remove the most prominent foreground object at the centre of the image and rebuild a seamless background. The server fallback for Artboard Remove; the primary path is on-device Moebius.",
+                                                "input": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "description": "A crop centred on the object.",
+                                                        "formats": [
+                                                            "png",
+                                                            "jpg"
+                                                        ],
+                                                        "max_mb": 10
+                                                    }
+                                                },
+                                                "output": {
+                                                    "image": {
+                                                        "type": "image",
+                                                        "format": "png"
+                                                    }
+                                                },
+                                                "composable": true,
+                                                "morphvision": false,
+                                                "rate_cost": {
+                                                    "starter": 1,
+                                                    "scale": 0.5,
+                                                    "agent": 0.1
+                                                },
+                                                "credit_cost": 100000,
+                                                "handler": "POST /api/v1/artboard/remove",
+                                                "tags": [
+                                                    "edit",
+                                                    "inpaint",
+                                                    "remove"
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/actions/{name}": {
+            "get": {
+                "operationId": "getAction",
+                "summary": "Get a single action specification",
+                "description": "Returns the self-describing specification for one public action by name.",
+                "tags": [
+                    "Actions"
+                ],
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "required": true,
+                        "description": "Action identifier from ACTION_CATALOG.",
+                        "schema": {
+                            "$ref": "#/components/schemas/ActionName"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Action specification.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ActionDetailResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Action name missing.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown action.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/execute": {
+            "post": {
+                "operationId": "executeWorkflow",
+                "summary": "Execute a multi-step compute workflow",
+                "description": "Validates and runs a sequential multi-step workflow with \"$N.output\" templating and tier-aware limits. Requires Bearer mph_<key> authentication.",
+                "tags": [
+                    "Execution"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExecuteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "All workflow steps succeeded.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExecutionResult"
+                                }
+                            }
+                        }
+                    },
+                    "207": {
+                        "description": "Partial workflow result (at least one step failed or was skipped).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExecutionResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid JSON body or workflow validation failed.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid, or revoked Bearer mph_<key> API key.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "Insufficient credits to execute the next step (INSUFFICIENT_CREDITS).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentRequiredResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Idempotency conflict \u2014 request or step already charged (ALREADY_CHARGED).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AlreadyChargedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Workflow payload exceeds the API key tier max_payload_mb limit.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Per-minute rate limit or monthly API quota exceeded.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Server AI unavailable (AI_OFF, AI_PAUSED, or AI_BUSY).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AiUnavailableResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/packs": {
+            "get": {
+                "operationId": "getPricingLadder",
+                "summary": "Get live credit packs and subscription plans",
+                "description": "Public pricing ladder sourced from PACKS, PLAN, PLAN_ANNUAL, and SOLO_ENGINE_PLAN.",
+                "tags": [
+                    "Pricing"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Live credit pack, Pro Monthly/Annual, and Solo Engine pricing.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PacksResponse"
+                                },
+                                "example": {
+                                    "credit_micros": 10000,
+                                    "never_expires": true,
+                                    "consent": {
+                                        "kind": "eu_immediate_supply",
+                                        "version": "2026-11-29.1",
+                                        "text": "I want my credits available immediately. I understand that credits are digital content supplied as soon as my payment completes, and that once I have spent them I lose the 14-day right to withdraw from this purchase for the credits I have used. Refunds: a subscription's most recent charge within 7 days; unspent credits within 14 days of purchase. Refunded credits come off your balance."
+                                    },
+                                    "desktop_consent": {
+                                        "kind": "eu_immediate_supply_desktop",
+                                        "version": "2026-12-04.1",
+                                        "text": "I want immediate access to my Morph desktop subscription as soon as payment completes. I understand that digital software access (and, on Morph Pro, included monthly credits \u2014 Solo Engine plans include zero AI or credits) is supplied right away, and that the 14-day right to withdraw stops applying once digital access begins or credits are used. Refunds: a subscription's most recent charge within 7 days; unspent credits within 14 days of purchase. Refunded credits come off your balance."
+                                    },
+                                    "plan": {
+                                        "id": "pro_monthly",
+                                        "label": "Morph Pro",
+                                        "price_cents": 999,
+                                        "credits": 1400,
+                                        "includes": [
+                                            "Live sessions in Whiteboard, Soundbend and the studios \u2014 guests join free",
+                                            "The Morph API, with your own keys",
+                                            "Soundbend\u2019s full studio \u2014 projects past 8 tracks, nine Pro devices, lossless export up to 96 kHz",
+                                            "Video to Frames at full frame rate and resolution, with trim",
+                                            "Web fonts (WOFF2) from the Font Library",
+                                            "AI on your device: keep every result full size",
+                                            "Many files at once in the converters and batch tools"
+                                        ],
+                                        "foundry_vault_perpetual_license": true,
+                                        "annual": {
+                                            "id": "pro_annual",
+                                            "label": "Morph Pro Annual",
+                                            "price_cents": 9900,
+                                            "credits": 1400,
+                                            "interval": "year",
+                                            "foundry_vault_perpetual_license": true
+                                        }
+                                    },
+                                    "solo_engine": {
+                                        "id": "solo_engine_monthly",
+                                        "label": "Solo Engine (No AI)",
+                                        "price_cents": 199,
+                                        "credits": 0,
+                                        "includes_ai": false,
+                                        "unlocks_font_studio": true,
+                                        "unlimited_devices": true,
+                                        "engines": [
+                                            {
+                                                "id": "artboard",
+                                                "label": "Morph Image Editor"
+                                            },
+                                            {
+                                                "id": "lightcraft",
+                                                "label": "Morph Photo Editor"
+                                            },
+                                            {
+                                                "id": "vector",
+                                                "label": "Morph Vector Editor"
+                                            },
+                                            {
+                                                "id": "whiteboard",
+                                                "label": "Morph Whiteboard"
+                                            },
+                                            {
+                                                "id": "pdf",
+                                                "label": "Morph PDF Editor"
+                                            },
+                                            {
+                                                "id": "flowcut",
+                                                "label": "Morph Video Editor"
+                                            },
+                                            {
+                                                "id": "framecast",
+                                                "label": "Morph Screen Recorder"
+                                            },
+                                            {
+                                                "id": "motion",
+                                                "label": "Morph Motion Graphics"
+                                            },
+                                            {
+                                                "id": "soundbend",
+                                                "label": "Morph Music Studio"
+                                            },
+                                            {
+                                                "id": "conversion",
+                                                "label": "Morph File Converter"
+                                            }
+                                        ]
+                                    },
+                                    "packs": [
+                                        {
+                                            "id": "cr_5",
+                                            "label": "500 credits",
+                                            "price_cents": 500,
+                                            "credits": 500
+                                        },
+                                        {
+                                            "id": "cr_20",
+                                            "label": "2,200 credits",
+                                            "price_cents": 2000,
+                                            "credits": 2200
+                                        },
+                                        {
+                                            "id": "cr_50",
+                                            "label": "6,000 credits",
+                                            "price_cents": 5000,
+                                            "credits": 6000
+                                        },
+                                        {
+                                            "id": "cr_200",
+                                            "label": "26,000 credits",
+                                            "price_cents": 20000,
+                                            "credits": 26000
+                                        }
+                                    ],
+                                    "offers": {
+                                        "first_purchase_bonus_credits": 500,
+                                        "referral_reward_credits": 500,
+                                        "referral_rewards_per_30_days": 20,
+                                        "referral_code_days": 7,
+                                        "signup_gift_credits": 0,
+                                        "first_file_gift_credits": 0,
+                                        "starter_credits_per_day": 10
+                                    },
+                                    "on_device_credits": {
+                                        "ondevice.full_size_save": 2
+                                    },
+                                    "stripe": null
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
